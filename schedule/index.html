@@ -26,6 +26,16 @@
   .slot { display: flex; gap: 8px; margin-top: 8px; }
   .slot input { flex: 1 1 0; min-width: 0; min-height: 48px; font: inherit; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: inherit; }
   :focus-visible { outline: 3px solid #a855f7; outline-offset: 2px; }
+  .item { display: flex; gap: 12px; align-items: flex-start; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; margin-top: 8px; }
+  label.item { cursor: pointer; }
+  .item.on { border-color: #7e22ce; background: #faf5ff; }
+  .item input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: #7e22ce; flex: none; }
+  .item > div { flex: 1; min-width: 0; }
+  .item b { display: block; }
+  .item .sub { font-size: 14px; color: #475569; }
+  .item .state { font-size: 14px; font-weight: 600; color: #475569; flex: none; }
+  .item .state.ok { color: #15803d; }
+  button.text { width: auto; min-height: 44px; padding: 0; margin: 0; background: none; color: #7e22ce; font-size: 14px; }
   .busy { font-size: 14px; color: #b91c1c; }
   .error { margin-top: 12px; color: #b91c1c; }
   .note { margin-top: 16px; font-size: 14px; color: #475569; }
@@ -48,13 +58,18 @@
       <div id="options"></div>
       <button class="plain" id="other" type="button">다른 시간 제안하기</button>
       <form id="propose" hidden>
-        <h2>가능한 시간을 3개까지 골라 주세요</h2>
+        <h2 id="propose-title">가능한 시간을 3개까지 골라 주세요</h2>
         <div class="slot"><input type="date" aria-label="날짜 1" required><input type="time" step="600" aria-label="시간 1" required></div>
         <div class="slot"><input type="date" aria-label="날짜 2"><input type="time" step="600" aria-label="시간 2"></div>
         <div class="slot"><input type="date" aria-label="날짜 3"><input type="time" step="600" aria-label="시간 3"></div>
         <button type="submit">이 시간으로 제안하기</button>
       </form>
       <button class="plain" id="decline" type="button">이번에는 어려워요</button>
+    </div>
+    <div id="many" hidden>
+      <div id="items"></div>
+      <button id="accept" type="button"></button>
+      <button class="plain" id="decline-many" type="button"></button>
     </div>
     <p id="error" class="error" role="alert" hidden></p>
     <p class="note" id="note">앱에 가입하시면 문자 없이 채팅에서 바로 답할 수 있어요.</p>
@@ -91,9 +106,73 @@
     var a = document.createElement('dt'), b = document.createElement('dd');
     a.textContent = name; b.textContent = value; $('info').append(a, b);
   }
-  function setBusy(v) { busy = v; document.querySelectorAll('#answer button, #answer input').forEach(function (x) { x.disabled = v; }); }
+  function setBusy(v) { busy = v; document.querySelectorAll('#answer button, #answer input, #many button, #many input').forEach(function (x) { x.disabled = v || x.dataset.off === '1'; }); }
 
+  // ---------- 한 번에 받은 여러 일정 ----------
+  var picked = {}, target = null; // target: 다른 시간을 제안할 일정
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+  function canAnswer(i) { return i.turn === 'teacher' && i.status === 'waiting' && i.options.length === 1; }
+  function chosen() { return card.items.filter(function (i) { return canAnswer(i) && !i.options[0].busy && picked[i.id]; }); }
+  function state(i) {
+    return i.status === 'confirmed' ? '확정' : i.status === 'taken' ? '다른 강사 배정' : i.status === 'cancelled' ? '취소' : i.status === 'declined' ? '거절' : i.status === 'expired' ? '지난 요청'
+      : i.turn === 'desk' ? '학원 확인 중' : '새 문자에서 답하기'; // 학원이 다른 시간을 다시 제안하면 그 일정의 링크가 따로 간다
+  }
+  function buttons() {
+    var n = chosen().length, left = card.items.filter(canAnswer).length;
+    $('accept').textContent = n ? n + '개 수락' : '가능한 일정을 골라 주세요'; $('accept').disabled = !n || busy;
+    $('decline-many').textContent = n && n < left ? '고른 ' + n + '개 거절' : '모두 어려워요'; $('decline-many').dataset.sure = '';
+  }
+  function showMany(c, failed) {
+    card = c; target = null;
+    var left = c.items.filter(canAnswer), first = c.items[0];
+    if (left.length === 1) picked[left[0].id] = true;
+    $('brand').textContent = c.academy;
+    $('title').textContent = left.length ? first.type + ' 일정 ' + left.length + '건을 요청드려요' : '답을 모두 보냈어요';
+    $('lead').textContent = left.length ? c.teacher + ' 선생님, 가능한 일정을 모두 골라 주세요.' : '바뀌는 일정이 있으면 문자로 알려 드려요.';
+    $('info').textContent = ''; $('items').textContent = '';
+    c.items.forEach(function (i) {
+      var open = canAnswer(i), taken = open && i.options[0].busy, row = el(open && !taken ? 'label' : 'div', 'item'), body = el('div');
+      if (open) {
+        var box = el('input'); box.type = 'checkbox'; box.disabled = !!taken; if (taken) box.dataset.off = '1'; box.checked = !taken && !!picked[i.id];
+        row.classList.toggle('on', box.checked);
+        box.addEventListener('change', function () { picked[i.id] = box.checked; row.classList.toggle('on', box.checked); buttons(); });
+        row.append(box);
+      }
+      body.append(el('b', '', when(i.starts_at, i.minutes)), el('div', 'sub', [i.title, i.subject, i.room].filter(Boolean).join(' · ')));
+      if (i.memo) body.append(el('div', 'sub', i.memo));
+      var why = failed && failed[i.id] || (taken ? '그 시간에 선생님의 다른 일정이 있어요.' : '');
+      if (why) body.append(el('div', 'busy', why));
+      if (open) {
+        var other = el('button', 'text', '다른 시간 제안하기'); other.type = 'button';
+        other.addEventListener('click', function (ev) { ev.preventDefault(); target = i; openPropose(when(i.starts_at, i.minutes) + ' 대신 가능한 시간을 3개까지 골라 주세요'); });
+        body.append(other);
+      }
+      row.append(body);
+      if (!open) row.append(el('span', 'state' + (i.status === 'confirmed' ? ' ok' : ''), state(i)));
+      $('items').append(row);
+    });
+    $('accept').hidden = $('decline-many').hidden = !left.length;
+    buttons();
+    $('many').hidden = false; $('answer').hidden = true; $('error').hidden = true;
+    $('wait').hidden = true; $('card').hidden = false;
+  }
+  function openPropose(title) {
+    $('propose-title').textContent = title;
+    $('propose').reset(); $('propose').hidden = false; $('answer').hidden = false; $('other').hidden = true; $('options').hidden = $('decline').hidden = !!target;
+    var today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    document.querySelectorAll('#propose input[type=date]').forEach(function (d) { d.min = today; });
+    $('propose').querySelector('input').focus();
+  }
+  $('accept').addEventListener('click', function () { answer('accept', [], chosen()); });
+  $('decline-many').addEventListener('click', function () {
+    if (this.dataset.sure !== '1') { this.dataset.sure = '1'; this.textContent = '한 번 더 누르면 학원에 전해져요'; return; }
+    var left = card.items.filter(canAnswer), some = chosen();
+    answer('decline', [], some.length ? some : left);
+  });
+
+  function changed(c) { return c.items ? JSON.stringify(c.items) !== JSON.stringify(card.items) : c.rev !== card.rev; }
   function show(c) {
+    if (c.items) { var f = {}; (c.failed || []).forEach(function (x) { f[x.id] = x.message; }); return showMany(c, f); }
     card = c;
     var mine = c.turn === 'teacher', change = c.status === 'confirmed';
     $('brand').textContent = c.academy;
@@ -118,18 +197,20 @@
     $('decline').textContent = change ? '원래 일정대로 할게요' : '이번에는 어려워요';
     $('wait').hidden = true; $('card').hidden = false;
   }
-  function answer(kind, times) {
+  function answer(kind, times, items) {
     if (busy) return;
+    var body = { action: 'schedule_answer', answer: kind, times: times, rev: card.rev };
+    if (items) body.items = items.map(function (i) { return { id: i.id, rev: i.rev, at: i.options[0].at }; });
     setBusy(true); $('error').hidden = true;
-    call({ action: 'schedule_answer', answer: kind, times: times, rev: card.rev }).then(function (c) {
+    call(body).then(function (c) {
       setBusy(false); show(c); $('title').focus();
     }).catch(function (e) {
-      setBusy(false);
+      setBusy(false); if (card.items) buttons();
       if (e.code === 'invalid_link') return invalid();
       var text = e.code === 'not_possible' ? e.message : '답을 보냈는지 확인하지 못했어요. 다시 눌러 주세요.';
       // 답은 저장됐는데 응답만 끊겼거나 학원에서 먼저 바꿨을 수 있어 지금 상태를 다시 읽는다
-      call({ action: 'schedule_view' }).then(function (c) { if (c.rev !== card.rev) show(c); }, function () {}).then(function () {
-        if (card.turn !== 'teacher') return;
+      call({ action: 'schedule_view' }).then(function (c) { if (changed(c)) show(c); }, function () {}).then(function () {
+        if (card.items ? !card.items.some(canAnswer) : card.turn !== 'teacher') return;
         $('error').textContent = text; $('error').hidden = false;
       });
     });
@@ -148,10 +229,7 @@
     this.dataset.sure = ''; answer('decline', []);
   });
   $('other').addEventListener('click', function () {
-    $('propose').hidden = false; this.hidden = true;
-    var today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-    document.querySelectorAll('#propose input[type=date]').forEach(function (d) { d.min = today; });
-    $('propose').querySelector('input').focus();
+    openPropose('가능한 시간을 3개까지 골라 주세요');
   });
   $('propose').addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -161,7 +239,7 @@
       if (d && t) times.push(new Date(d + 'T' + t + ':00+09:00').toISOString()); else if (d || t) half = true;
     });
     if (half || !times.length) { $('error').textContent = '날짜와 시간을 모두 골라 주세요.'; $('error').hidden = false; return; }
-    answer('propose', times);
+    answer('propose', times, target ? [target] : null);
   });
   load();
 })();
