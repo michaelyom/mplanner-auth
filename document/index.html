@@ -6,69 +6,15 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <title>발급 서류 확인</title>
-<!-- 서류에 찍힌 QR(#확인코드)로 여는 페이지. 서버: public-link 의 document_verify -->
-<style>
-  :root { color-scheme: light; }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; background: #f8fafc; color: #1e293b; padding: 24px 16px;
-         font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-         font-size: 16px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
-  main { max-width: 520px; margin: 0 auto; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 24px 20px; }
-  .brand { font-size: 14px; color: #475569; margin: 0 0 4px; }
-  h1 { font-size: 22px; line-height: 1.4; margin: 0 0 8px; }
-  h1.ok { color: #15803d; } h1.bad { color: #b91c1c; }
-  p { margin: 0; }
-  dl { display: grid; grid-template-columns: 88px 1fr; gap: 8px 12px; margin: 20px 0; }
-  dt { color: #475569; } dd { margin: 0; font-weight: 600; }
-  .note { font-size: 14px; color: #475569; }
-  button { width: 100%; min-height: 52px; border-radius: 10px; border: 0; font: inherit; font-weight: 700; color: #fff; background: #7e22ce; cursor: pointer; margin-top: 16px; }
-  :focus-visible { outline: 3px solid #a855f7; outline-offset: 2px; }
-  [hidden] { display: none !important; }
-</style>
+<script>
+  // 이미 보낸 메일과 문자의 링크가 이어지도록 ? 와 # 뒤 값을 그대로 붙여 새 주소로 넘긴다.
+  location.replace('https://auth.musicludens.org/document/' + location.search + location.hash);
+</script>
 </head>
 <body>
-<main>
-  <p class="brand" id="brand">뮤직플래너 서류 확인</p>
-  <div aria-live="polite">
-    <h1 id="title">서류를 확인하고 있어요</h1>
-    <p id="lead"></p>
-  </div>
-  <dl id="info" hidden></dl>
-  <p class="note" id="note" hidden>종이에 적힌 내용이 위와 같은지 비교해 주세요. 이름은 일부를 가렸어요.</p>
-  <button id="retry" type="button" hidden>다시 시도</button>
-</main>
+<p>페이지 주소가 바뀌었어요. 자동으로 넘어가지 않으면 <a id="go" href="https://auth.musicludens.org/document/">새 주소로 이동</a>을 눌러 주세요.</p>
 <script>
-(function () {
-  var API = 'https://jbngdkruccxlxrkjjkcz.supabase.co/functions/v1/public-link';
-  var $ = function (id) { return document.getElementById(id); };
-  function day(d) { var p = d.split('-').map(Number); return p[0] + '년 ' + p[1] + '월 ' + p[2] + '일'; }
-  function say(title, lead, kind) { $('title').textContent = title; $('title').className = kind || ''; $('lead').textContent = lead; }
-  function row(name, value) {
-    if (value == null || value === '') return;
-    var a = document.createElement('dt'), b = document.createElement('dd');
-    a.textContent = name; b.textContent = value; $('info').append(a, b);
-  }
-  function load() {
-    $('retry').hidden = true; $('info').hidden = true; $('note').hidden = true; $('info').textContent = '';
-    say('서류를 확인하고 있어요', '');
-    fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'document_verify', token: location.hash.slice(1) }) }).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (d) {
-        if (r.status === 404) return say('발급한 기록이 없어요', '이 서류는 뮤직플래너에서 발급한 것이 아니에요. 서류에 적힌 학원에 문의해 주세요.', 'bad');
-        if (!r.ok) throw d;
-        if (d.revoked) say('발급이 취소된 서류예요', '이 서류는 더 이상 쓸 수 없어요. 자세한 것은 학원에 문의해 주세요.', 'bad');
-        else say('학원이 발급한 서류가 맞아요', '', 'ok');
-        row('서류', d.title); row('발급번호', d.doc_no); row('학원', d.academy); row('성명', d.student); row('과정', d.subjects);
-        if (d.period) row('납입 기간', day(d.period.from) + ' ~ ' + day(d.period.to));
-        if (d.total != null) row('합계', Number(d.total).toLocaleString('ko-KR') + '원');
-        row('발급일', day(d.issued_on));
-        $('info').hidden = false; $('note').hidden = d.revoked;
-      });
-    }).catch(function () { say('확인하지 못했어요', '인터넷 연결을 확인하고 다시 시도해 주세요.'); $('retry').hidden = false; });
-  }
-  $('retry').onclick = load;
-  window.addEventListener('hashchange', load);
-  load();
-})();
+  document.getElementById('go').href += location.search + location.hash;
 </script>
 </body>
 </html>
