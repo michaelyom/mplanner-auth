@@ -167,10 +167,10 @@
       <section class="panel gap">
         <h2>출강 조건</h2>
         <div class="fields">
-          <div><label class="f" for="address">사는 곳 <span class="req">필수</span></label>
-            <div class="row"><input type="text" id="address" name="address" maxlength="200" readonly placeholder="주소 찾기를 눌러 주세요"><button class="btn plain" type="button" id="find">주소 찾기</button></div>
+          <div><label class="f" for="dong_name">사는 동 <span class="req">필수</span></label>
+            <div class="row"><input type="text" id="dong_name" name="dong_name" readonly placeholder="동 찾기를 눌러 주세요"><input type="hidden" id="dong_code" name="dong_code"><button class="btn plain" type="button" id="find">동 찾기</button></div>
             <div id="post" hidden></div>
-            <p class="hint">가까운 지점을 찾는 데 써요. 동과 호수는 적지 않아도 돼요.</p></div>
+            <p class="hint">가까운 지점을 찾는 데 써요. 주소를 고르면 읍·면·동까지만 남기고, 도로명과 번지는 보내지 않아요.</p></div>
           <fieldset class="f"><legend>출강 가능한 요일</legend><div class="chips" id="days"></div></fieldset>
           <label class="check"><input type="checkbox" name="has_car" value="true"> 자차로 다닐 수 있어요</label>
         </div>
@@ -192,14 +192,14 @@
           <label class="check"><input type="checkbox" id="consent" name="consent"><span>개인정보 수집과 이용에 동의합니다 <span class="req">필수</span></span></label>
           <dl>
             <dt>목적</dt><dd>강사 채용 검토, 가까운 지점 찾기, 채용 연락</dd>
-            <dt>항목</dt><dd>필수: 이름, 휴대폰 번호, 이메일, 지원 과목, 주소. 선택: 사진, 나이, 성별, 학교, 학과, 자기소개, 영상 링크, 졸업증명서, 추천인, 출강 요일, 자차 여부</dd>
+            <dt>항목</dt><dd>필수: 이름, 휴대폰 번호, 이메일, 지원 과목, 사는 읍·면·동. 선택: 사진, 나이, 성별, 학교, 학과, 자기소개, 영상 링크, 졸업증명서, 추천인, 출강 요일, 자차 여부</dd>
             <dt>보관</dt><dd><b>위에서 정한 기간까지, 정하지 않으면 지원자가 삭제를 요청할 때까지</b> 보관하고 바로 지웁니다.</dd>
           </dl>
         </div>
         <div class="terms">
           <label class="check"><input type="checkbox" id="consent_share" name="consent_share"><span>뮤직플래너 지점에 제공하는 데 동의합니다 <span class="req">필수</span></span></label>
           <dl>
-            <dt>받는 곳</dt><dd><b>뮤직플래너를 쓰는 학원 지점 중 지원자의 주소에서 50km 안에 있는 지점</b> (원장과 부원장)</dd>
+            <dt>받는 곳</dt><dd><b>뮤직플래너를 쓰는 학원 지점 중 지원자가 사는 동에서 50km 안에 있는 지점</b> (원장과 부원장)</dd>
             <dt>목적</dt><dd>채용 검토와 연락. 지금뿐 아니라 보관하는 동안 여러 지점에서 연락드릴 수 있어요.</dd>
             <dt>항목과 기간</dt><dd>위에서 적은 지원 내용 전체, 지원서를 보관하는 동안</dd>
           </dl>
@@ -299,7 +299,7 @@
     var box = el.closest('.terms') || el.closest('fieldset') || el.closest('.fields > div') || el.parentNode;
     box.append(p);
     el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', p.id);
-    var target = field === 'keep' ? el.querySelector('input') : field === 'address' && el.readOnly ? $('find') : el;
+    var target = field === 'keep' ? el.querySelector('input') : field === 'dong_name' ? $('find') : el;
     target.focus({ preventScroll: true });
     box.scrollIntoView({ block: 'center' });
   }
@@ -352,10 +352,13 @@
     if (!box.hidden) { box.hidden = true; return; }
     (window.daum && daum.Postcode ? Promise.resolve() : script('https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js')).then(function () {
       box.hidden = false; box.textContent = '';
-      new daum.Postcode({ width: '100%', height: '100%', oncomplete: function (d) { $('address').value = d.roadAddress || d.jibunAddress || d.address; box.hidden = true; clear(); $('find').focus(); } }).embed(box);
+      new daum.Postcode({ width: '100%', height: '100%', oncomplete: function (d) {
+        // 고른 주소에서 읍·면·동까지만 쓴다. 읍·면은 bname1 에, 동은 bname 에 온다.
+        $('dong_name').value = [d.sido, d.sigungu, d.bname1 || d.bname].filter(Boolean).join(' '); $('dong_code').value = String(d.bcode).slice(0, 8);
+        box.hidden = true; clear(); $('find').focus();
+      } }).embed(box);
     }).catch(function () {
-      // 주소 찾기가 막힌 곳에서도 지원할 수 있게 직접 적는다
-      box.hidden = true; $('address').readOnly = false; $('address').placeholder = '도로명 주소를 적어 주세요'; $('find').hidden = true; $('address').focus();
+      box.hidden = true; clear(); fail('동 찾기를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요', 'dong_name');
     });
   };
 
@@ -367,7 +370,7 @@
     if (!$('age').validity.valid) return ['나이를 숫자로 적어 주세요', 'age'];
     if (!v('major')) return ['지원 과목을 골라 주세요', 'major'];
     if (v('video_link') && !/^https?:\/\/./i.test(v('video_link'))) return ['영상 링크는 https:// 로 시작하는 주소로 적어 주세요', 'video_link'];
-    if (v('address').length < 5) return ['주소를 찾아 골라 주세요', 'address'];
+    if (!v('dong_code')) return ['사는 동을 찾아 골라 주세요', 'dong_name'];
     var keep = $('form').elements.keep.value;
     if (!keep) return ['지원서를 언제까지 보관할지 골라 주세요', 'keep'];
     if (keep === 'period' && !months($('retention_months').value)) return ['보관 기간을 1개월부터 60개월까지 적어 주세요', 'retention_months'];
